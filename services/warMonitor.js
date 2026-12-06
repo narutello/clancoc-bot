@@ -4,6 +4,11 @@ const { resetQueryCount } = require('../database');
 const { tgLog } = require('../utils/telegramLogger');
 const { parseClashTime, normalizeTag } = require('../utils/helpers');
 const { findOurCwlWar } = require('./cwlService');
+const {
+  resolveWarTag,
+  canRefetchCwlDay,
+  isUsableCwlSnapshot,
+} = require('./cwlDayClose');
 const { notifyCwlLeagueEnded } = require('./cwlLeagueEnd');
 const {
   claimNotification,
@@ -243,33 +248,44 @@ function orientCwlWar(war) {
 }
 
 /**
- * Prefer a fresh API snapshot of the previous CWL day so late attacks are included.
- * Falls back to saved state when war_tag is missing or the request fails.
+ * Close out a finished CWL day, preferring a fresh API snapshot so late attacks
+ * are included in the result and in the recorded stats.
+ *
+ * Only falls back to the saved snapshot when there is no stored war tag or the
+ * request fails. That fallback is what labels the message "the bot was offline";
+ * it must therefore be the exception, not the default.
  */
 async function closeCwlDayFromSavedOrApi(bot, last) {
   if (!last?.is_cwl) return;
 
-  const warTag = last.war_tag;
-  if (warTag) {
+  if (canRefetchCwlDay(last)) {
     try {
-      let war = await getCwlWar(warTag);
+      let war = await getCwlWar(last.war_tag);
       war = orientCwlWar(war);
-      if (war && war.state && war.state !== 'notInWar') {
+      if (isUsableCwlSnapshot(war, last)) {
         await notifyWarEnded(bot, war, true);
         await recordFinishedWar(war, { isCwl: true });
         await tgLog.info(
           'CWL day closed from API snapshot',
-          { warTag: normalizeTag(warTag), state: war.state },
+          { warTag: normalizeTag(last.war_tag), state: war.state },
           { module: 'WarMonitor' }
         );
         return;
       }
+      console.warn(
+        '[WarMonitor] CWL final snapshot did not match the saved day, using saved state:',
+        JSON.stringify({ warTag: last.war_tag, state: war?.state || null })
+      );
     } catch (err) {
       console.warn(
         '[WarMonitor] CWL final fetch failed, using saved state:',
         err.message
       );
     }
+  } else {
+    console.warn(
+      '[WarMonitor] No CWL war tag saved for this day, using saved state'
+    );
   }
 
   await notifyWarEndedFromSaved(bot, last, true);
@@ -445,7 +461,10 @@ async function checkCwl(bot, stateRef) {
 
   await persistSlotState(stateRef, {
     state: war.state,
-    warTag: war.tag || null,
+    // For CWL the war body carries no tag; the league round does. Falling back
+    // to war.tag alone stores null and the day can never be refetched from the
+    // API when it ends.
+    warTag: resolveWarTag(war, found.warTag),
     opponentTag: war.opponent?.tag,
     teamSize: war.teamSize,
     preparationStart: war.preparationStartTime
