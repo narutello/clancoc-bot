@@ -114,6 +114,10 @@ async function findOurCwlWarUncached() {
           cwlTotalDays: totalDays,
           cwlSeason: season,
           groupState: group.state || null,
+          // The CWL war body has no `tag` of its own — only the league group's
+          // round tells us which war this is. Carry it so callers can refetch
+          // this exact war later instead of falling back to saved state.
+          warTag,
         };
 
         // Active battle always wins over next-day preparation
