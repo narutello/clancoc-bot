@@ -20,6 +20,11 @@ const { tgLog } = require('../utils/telegramLogger');
 
 const SNAPSHOT_MIN_GAP_MS = 20 * 60 * 60 * 1000;
 const RETENTION_MIN_GAP_MS = 24 * 60 * 60 * 1000;
+const {
+  buildSnapshotRows,
+  buildSnapshotInsert,
+} = require('./memberSnapshot');
+
 /** Independent of war poll — keeps Neon quieter while staying inside monthly windows. */
 const STATS_MAINTENANCE_INTERVAL_MS = 45 * 60 * 1000;
 const STATS_MAINTENANCE_FIRST_DELAY_MS = 60 * 1000;
@@ -321,29 +326,20 @@ async function maybeSnapshotMembers() {
     }
 
     const monthKey = monthKeyFromDate();
-    let n = 0;
-    for (const m of members) {
-      const tag = normalizeTag(m.tag);
-      if (!tag) continue;
-      await query(
-        `INSERT INTO member_snapshots (
-          month_key, player_tag, player_name, donations, donations_received, th_level, trophies
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [
-          monthKey,
-          tag,
-          m.name || null,
-          m.donations ?? 0,
-          m.donationsReceived ?? 0,
-          m.townHallLevel ?? m.townhallLevel ?? null,
-          m.trophies ?? 0,
-        ]
-      );
-      n += 1;
+    const rows = buildSnapshotRows(members, monthKey);
+    if (!rows.length) {
+      return { skipped: true, reason: 'no_members' };
     }
+
+    // One statement instead of one round trip per member: a 50-player clan used
+    // to hold a pool connection for 50 sequential inserts, and the war monitor
+    // shares that pool of 5. See services/memberSnapshot.js for the full story.
+    const { text, params } = buildSnapshotInsert(rows);
+    await query(text, params);
+
     lastSnapshotAt = now;
-    console.log(`[Stats] Member snapshot saved (${n} players)`);
-    return { skipped: false, count: n };
+    console.log(`[Stats] Member snapshot saved (${rows.length} players)`);
+    return { skipped: false, count: rows.length };
   } catch (err) {
     console.error('[Stats] snapshot failed:', err.message);
     return { skipped: true, error: err.message };
