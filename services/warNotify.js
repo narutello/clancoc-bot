@@ -14,6 +14,7 @@ const {
 const { t, isRtl } = require('../utils/i18n');
 const { getChatLanguage, isNotifyEnabled } = require('./settingsService');
 const { formatCwlDayLabel, buildCwlLeagueKey } = require('./cwlService');
+const { resolveCwlDayMeta } = require('./cwlDayMeta');
 const {
   claimNotification,
   releaseNotification,
@@ -328,10 +329,32 @@ async function notifyWarEndedFromSaved(bot, last, isCwl = false) {
     else if (ourStars < theirStars) result = 'lose';
     else if (ourDest > theirDest) result = 'win';
     else if (ourDest < theirDest) result = 'lose';
-    const title = isCwl
+
+    let title = isCwl
       ? t('notify.war_ended_cwl', { lng: lang })
       : t('notify.war_ended', { lng: lang });
+    let dayLine = '';
+    if (isCwl) {
+      let meta = null;
+      try {
+        meta = await resolveCwlDayMeta(last.war_tag);
+      } catch (_) {}
+      if (meta?.cwlDay) {
+        title = t('notify.war_ended_cwl_day', {
+          lng: lang,
+          day: meta.cwlDay,
+          total: meta.cwlTotalDays || meta.cwlDay,
+        });
+        dayLine = `<p>📅 ${formatCwlDayLabel(
+          meta.cwlDay,
+          meta.cwlTotalDays || meta.cwlDay,
+          lang
+        )}</p>`;
+      }
+    }
+
     return `<h2>${title}</h2>
+${dayLine}
 <p><i>${t('notify.offline_note', { lng: lang })}</i></p>
 <table bordered striped compact>
 <tr><th>${t('common.clan', { lng: lang })}</th><th>${t('common.stars', { lng: lang })}</th><th>${t('common.destruction', { lng: lang })}</th></tr>
@@ -373,16 +396,28 @@ async function notifyWarEnded(bot, war, isCwl = false) {
       lng: lang,
       result: resultLabel(result, lang),
     })}</p>`;
-    const title = isCwl
+
+    let meta = war.__cwlMeta || null;
+    if (isCwl && !(meta && meta.cwlDay)) {
+      try {
+        meta = await resolveCwlDayMeta(war.tag || war.warTag || null);
+      } catch (_) {
+        meta = null;
+      }
+    }
+
+    let title = isCwl
       ? t('notify.war_ended_cwl', { lng: lang })
       : t('notify.war_ended', { lng: lang });
-    return buildWarRichHtml(
-      war,
-      title,
-      extra,
-      war.__cwlMeta || null,
-      lang
-    );
+    if (isCwl && meta?.cwlDay) {
+      title = t('notify.war_ended_cwl_day', {
+        lng: lang,
+        day: meta.cwlDay,
+        total: meta.cwlTotalDays || meta.cwlDay,
+      });
+    }
+
+    return buildWarRichHtml(war, title, extra, meta, lang);
   });
   if (sent) {
     await tgLog.info(

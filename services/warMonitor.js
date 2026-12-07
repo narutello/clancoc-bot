@@ -263,6 +263,11 @@ async function closeCwlDayFromSavedOrApi(bot, last) {
       let war = await getCwlWar(last.war_tag);
       war = orientCwlWar(war);
       if (isUsableCwlSnapshot(war, last)) {
+        try {
+          const { resolveCwlDayMeta } = require('./cwlDayMeta');
+          const meta = await resolveCwlDayMeta(last.war_tag);
+          if (meta) war.__cwlMeta = meta;
+        } catch (_) {}
         await notifyWarEnded(bot, war, true);
         await recordFinishedWar(war, { isCwl: true });
         await tgLog.info(
