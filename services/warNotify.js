@@ -28,6 +28,10 @@ const {
   buildWarRichHtml,
 } = require('./warHtml');
 const { getLinksForTags } = require('./linkService');
+const {
+  formatAttackDest,
+  attackOutcomeFooter,
+} = require('../utils/attackOutcome');
 
 async function groupLang() {
   if (!config.telegramGroupId) return 'fa';
@@ -447,13 +451,17 @@ async function notifyNewAttacks(bot, war, prevMembers, isCwl = false) {
 
     const sent = await claimBuildSend(bot, warKey, event, async () => {
       const stars = item.attack.stars ?? 0;
-      const dest =
+      const destRaw =
         item.attack.destructionPercentage != null
-          ? Number(item.attack.destructionPercentage).toFixed(1)
-          : '—';
+          ? Number(item.attack.destructionPercentage)
+          : null;
+      const dest = formatAttackDest(item.attack.destructionPercentage) ?? '—';
 
       const defenderTh = findDefenderTh(war, item.attack.defenderTag);
-      const thDisplay = defenderTh != null ? String(defenderTh) : '—';
+      const targetTh = defenderTh != null ? String(defenderTh) : '—';
+      const attackerTh =
+        item.member.townhallLevel ?? item.member.townHallLevel ?? null;
+      const playerTh = attackerTh != null ? String(attackerTh) : '—';
 
       let who = escapeHtml(item.member.name || formatTag(tag));
       const links = linksMap.get(tag) || [];
@@ -471,12 +479,14 @@ async function notifyNewAttacks(bot, war, prevMembers, isCwl = false) {
       const title = isCwl
         ? t('notify.attack_title_cwl', { lng: lang })
         : t('notify.attack_title', { lng: lang });
+      const footer = attackOutcomeFooter(stars, destRaw, lang);
 
       return `<h2>${title}</h2>
-<p>${t('notify.attack_player', { lng: lang, name: who })}</p>
+<p>${t('notify.attack_player', { lng: lang, name: who, th: playerTh })}</p>
+<p>${t('notify.attack_enemy_th', { lng: lang, th: targetTh })}</p>
 <p>${t('notify.attack_stars', { lng: lang, stars })}</p>
 <p>${t('notify.attack_dest', { lng: lang, dest })}</p>
-<p>${t('notify.attack_enemy_th', { lng: lang, th: thDisplay })}</p>`.trim();
+<p>${footer}</p>`.trim();
     });
 
     if (sent) {
