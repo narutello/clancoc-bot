@@ -28,6 +28,10 @@ const {
   buildWarRichHtml,
 } = require('./warHtml');
 const { getLinksForTags } = require('./linkService');
+const {
+  formatAttackDest,
+  attackOutcomeFooter,
+} = require('../utils/attackOutcome');
 
 async function groupLang() {
   if (!config.telegramGroupId) return 'fa';
@@ -317,13 +321,14 @@ async function notifyWarEndedFromSaved(bot, last, isCwl = false) {
     const lang = await groupLang();
     const ourStars = last.our_stars ?? 0;
     const theirStars = last.their_stars ?? 0;
-    const ourDest = Number(last.our_destruction ?? 0);
+    const ourDest = Number(last.their_destruction != null ? last.our_destruction : last.our_destruction ?? 0);
+    const ourDest2 = Number(last.our_destruction ?? 0);
     const theirDest = Number(last.their_destruction ?? 0);
     let result = 'tie';
     if (ourStars > theirStars) result = 'win';
     else if (ourStars < theirStars) result = 'lose';
-    else if (ourDest > theirDest) result = 'win';
-    else if (ourDest < theirDest) result = 'lose';
+    else if (ourDest2 > theirDest) result = 'win';
+    else if (ourDest2 < theirDest) result = 'lose';
     const title = isCwl
       ? t('notify.war_ended_cwl', { lng: lang })
       : t('notify.war_ended', { lng: lang });
@@ -331,7 +336,7 @@ async function notifyWarEndedFromSaved(bot, last, isCwl = false) {
 <p><i>${t('notify.offline_note', { lng: lang })}</i></p>
 <table bordered striped compact>
 <tr><th>${t('common.clan', { lng: lang })}</th><th>${t('common.stars', { lng: lang })}</th><th>${t('common.destruction', { lng: lang })}</th></tr>
-<tr><td>🏰 ${t('common.our_clan', { lng: lang })}</td><td>${ourStars} ⭐</td><td>${ourDest.toFixed(1)}%</td></tr>
+<tr><td>🏰 ${t('common.our_clan', { lng: lang })}</td><td>${ourStars} ⭐</td><td>${ourDest2.toFixed(1)}%</td></tr>
 <tr><td>⚡ ${t('common.opponent', { lng: lang })}</td><td>${theirStars} ⭐</td><td>${theirDest.toFixed(1)}%</td></tr>
 </table>
 <p>${t('notify.result_line', {
@@ -447,13 +452,17 @@ async function notifyNewAttacks(bot, war, prevMembers, isCwl = false) {
 
     const sent = await claimBuildSend(bot, warKey, event, async () => {
       const stars = item.attack.stars ?? 0;
-      const dest =
+      const destRaw =
         item.attack.destructionPercentage != null
-          ? Number(item.attack.destructionPercentage).toFixed(1)
-          : '—';
+          ? Number(item.attack.destructionPercentage)
+          : null;
+      const dest = formatAttackDest(item.attack.destructionPercentage) ?? '—';
 
       const defenderTh = findDefenderTh(war, item.attack.defenderTag);
-      const thDisplay = defenderTh != null ? String(defenderTh) : '—';
+      const targetTh = defenderTh != null ? String(defenderTh) : '—';
+      const attackerTh =
+        item.member.townhallLevel ?? item.member.townHallLevel ?? null;
+      const playerTh = attackerTh != null ? String(attackerTh) : '—';
 
       let who = escapeHtml(item.member.name || formatTag(tag));
       const links = linksMap.get(tag) || [];
@@ -471,12 +480,14 @@ async function notifyNewAttacks(bot, war, prevMembers, isCwl = false) {
       const title = isCwl
         ? t('notify.attack_title_cwl', { lng: lang })
         : t('notify.attack_title', { lng: lang });
+      const footer = attackOutcomeFooter(stars, destRaw, lang);
 
       return `<h2>${title}</h2>
-<p>${t('notify.attack_player', { lng: lang, name: who })}</p>
+<p>${t('notify.attack_player', { lng: lang, name: who, th: playerTh })}</p>
+<p>${t('notify.attack_enemy_th', { lng: lang, th: targetTh })}</p>
 <p>${t('notify.attack_stars', { lng: lang, stars })}</p>
 <p>${t('notify.attack_dest', { lng: lang, dest })}</p>
-<p>${t('notify.attack_enemy_th', { lng: lang, th: thDisplay })}</p>`.trim();
+<p>${footer}</p>`.trim();
     });
 
     if (sent) {
