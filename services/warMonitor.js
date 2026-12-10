@@ -43,6 +43,10 @@ const {
   stopStatsMaintenance,
 } = require('./statsService');
 const { isNotifyEnabled } = require('./settingsService');
+const {
+  isBattleStartDue,
+  BATTLE_START_GRACE_MS,
+} = require('./battleStartDue');
 
 let lastLoggedWarState = null;
 let monitorTimer = null;
@@ -134,7 +138,7 @@ function computeNextInterval(war) {
 
 /**
  * Arm a one-shot wake so we do not miss battle_start between poll ticks.
- * Fires a few seconds after expected startTime.
+ * Fires after official startTime + grace (schedule-based announce window).
  */
 function armBattleStartTimer(bot, war) {
   if (transitionTimer) {
@@ -147,22 +151,24 @@ function armBattleStartTimer(bot, war) {
   if (!start) return;
 
   const startMs = start.getTime();
+  // Fire once grace after official start so we announce even if API stays on preparation.
+  const fireAt = startMs + BATTLE_START_GRACE_MS;
+  const delay = fireAt - Date.now();
+  if (delay > 12 * 60 * 60 * 1000) return;
+  // Already past the announce window: force a near-term poll (do not skip).
+  const waitMs = delay <= 0 ? 2000 : delay;
   if (lastArmedStartMs === startMs && transitionTimer) return;
   lastArmedStartMs = startMs;
-
-  // Wake ~3s after official start to let Clash API flip to inWar
-  const delay = startMs - Date.now() + 3000;
-  if (delay <= 0 || delay > 12 * 60 * 60 * 1000) return;
 
   transitionTimer = setTimeout(() => {
     transitionTimer = null;
     if (monitorStopped) return;
     console.log('[WarMonitor] Battle-start timer fired — forcing poll');
     scheduleNext(bot, 0);
-  }, delay);
+  }, waitMs);
 
   console.log(
-    `[WarMonitor] Armed battle-start timer in ${Math.round(delay / 1000)}s`
+    `[WarMonitor] Armed battle-start timer in ${Math.round(waitMs / 1000)}s`
   );
 }
 
@@ -343,8 +349,10 @@ async function checkRegularWar(bot, stateRef) {
 
   const members = extractMembers(war);
   if (war.state === 'preparation') await notifyPreparation(bot, war);
-  if (war.state === 'inWar') {
+  if (war.state === 'inWar' || isBattleStartDue(war)) {
     await notifyBattleStart(bot, war, false);
+  }
+  if (war.state === 'inWar') {
     await maybeNotifyAttacks(bot, war, last, false);
     await notifyOneHourLeft(bot, war, false);
   }
@@ -411,8 +419,10 @@ async function checkCwl(bot, stateRef) {
   await closePreviousCwlDayIfNeeded(bot, stateRef, warKey);
 
   if (war.state === 'preparation') await notifyCwlLeagueStart(bot, war, meta);
-  if (war.state === 'inWar') {
+  if (war.state === 'inWar' || isBattleStartDue(war)) {
     await notifyBattleStart(bot, war, true);
+  }
+  if (war.state === 'inWar') {
     await maybeNotifyAttacks(bot, war, stateRef.last, true);
     await notifyOneHourLeft(bot, war, true);
   }
