@@ -132,7 +132,7 @@
     "body_accounts": "🔗 <b>Clash account</b>\n\n<code>/link #TAG</code> — connect your in-game account to Telegram.\nTo prove ownership the bot asks for an API token:\n<blockquote>Settings → More settings → API Token → Show → Copy</blockquote>\n• The token is only used to verify; it is never stored\n• 10 minute window — sending it in a private chat is safer\n\n<code>/myaccounts</code> — your linked accounts\n<code>/unlink #TAG</code> — remove one account\n<code>/unlinkall</code> — remove all of your accounts (asks first)\n\n<b>Why link?</b> Alerts and mentions rely on it; without a link the bot can't tell which clan member is which Telegram user.",
     "body_report": "📊 <b>Monthly report</b>\n\n<code>/report</code> — this month\n<code>/report 2026-11</code> — a specific month\n\n<b>What it shows</b>\n• ⚔️ Wars: count, wins/losses/ties, CWL days, stars for and against\n• ⭐ Most stars per player\n• 🗡️ Most attacks\n• 📦 Donations given and received\n\n<b>Notes</b>\n• Months are in Tehran time\n• Only wars the bot actually saw are counted; downtime means missing wars\n• Donations fill in 1–2 days into the month (they need a snapshot baseline)",
     "body_settings": "⚙️ <b>Settings and panel</b>\n\n<code>/setting</code> — personal settings in a private chat, group settings in a group (admins only).\n\n🌐 <b>Language</b> — Persian or English, per group and per user.\n\n🔔 <b>Alerts</b> (groups only)\n• ⚔️ War: opponent found · battle started · one hour left · war ended · new attack · reminder for missed attacks\n• 🏟 CWL: day started · one hour left · war ended · league season ended\n• 🏛 Capital: raid started · raid ended\n\nTap an item to toggle it; the choice is stored for that group.\n\n📱 <code>/app</code> — open the mini-app panel: a visual view of the clan, members and war. Opens directly in a private chat, as a button in a group.",
-    "body_owner": "🔧 <b>Owner tools</b>\n\n<code>/status</code> — technical health: uptime, last sync, monitor counters\n<code>/maintenance</code> — maintenance mode; alerts and commands pause\n<code>/joingate</code> — force-join gate: on/off, add a chat by forwarding a message\n<code>/testnotify</code> — send a test alert to the group\n<code>/testlog</code> — test the log channel\n<code>/testw</code> — widget preview\n\n<code>/link TELEGRAM_ID #TAG</code> — link an account for someone else, no token needed"
+    "body_owner": "🔧 <b>Owner tools</b>\n\n<code>/status</code> — technical health: uptime, last sync, monitor counters\n<code>/maintenance</code> — maintenance mode; alerts and commands pause\n<code>/joingate</code> — force-join gate: on/off, add a chat by forwarding a message\n<code>/testnotify</code> — send a test alert to the group\n<code>/testlog</code> — test the log channel\n<code>/testw</code> — widget preview\n\n<code>/broadcast</code> — manually message the group or bot users (with confirmation)\n<code>/link TELEGRAM_ID #TAG</code> — link an account for someone else, no token needed"
   },
   "player": {
     "usage": "📖 Usage:\n<code>/player #TAG</code>\nExample: <code>/player #2PP0JGV8Q</code>",
@@ -231,5 +231,20 @@
     "kind_channel": "Channel",
     "kind_group": "Group",
     "btn_joined": "I joined"
+  },
+  "broadcast": {
+    "owner_only": "⛔ Only the bot owner can use this command.",
+    "usage": "📣 <b>Manual broadcast</b>\n\n<code>/broadcast group text...</code> — clan group\n<code>/broadcast users text...</code> — users who started the bot\n\nOr reply to a message with:\n<code>/broadcast group</code>\n\nYou get a preview and must confirm before send.",
+    "no_group": "⚠️ Group id is not configured.",
+    "no_users": "⚠️ No users in the database yet.",
+    "preview": "📣 <b>Broadcast preview</b>\nTarget: <b>{{target}}</b>\nRecipients: <b>{{count}}</b>\n\n{{text}}\n\nSend it?",
+    "target_group": "clan group",
+    "target_users": "bot users",
+    "confirm_btn": "✅ Send",
+    "cancel_btn": "❌ Cancel",
+    "cancelled": "Cancelled.",
+    "expired": "⏱ This preview expired. Run /broadcast again.",
+    "sending": "⏳ Sending...",
+    "done": "✅ Done.\nSent: <b>{{ok}}</b> / {{total}}\nBlocked: <b>{{blocked}}</b>\nFailed: <b>{{failed}}</b>"
   }
 }

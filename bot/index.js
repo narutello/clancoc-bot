@@ -54,6 +54,8 @@ const {
   maintenanceAction,
   maintenanceTextMessage,
 } = maintenanceCommand;
+const broadcastCommand = require('../commands/broadcast');
+const { broadcastAction } = broadcastCommand;
 
 function createBot() {
   const bot = new Telegraf(config.botToken);
@@ -124,6 +126,8 @@ function createBot() {
   bot.command('testnotify', testNotifyCommand);
   bot.command('testlog', testLogCommand);
   bot.command('testw', testwCommand);
+  bot.command('broadcast', broadcastCommand);
+  bot.action(/^bc:(go|cancel)/, broadcastAction);
 
   // Maintenance text steps first, then link token handler
   bot.on('text', joingateTextMessage);

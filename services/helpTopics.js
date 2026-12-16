@@ -48,6 +48,7 @@ const ALIASES = {
   testnotify: 'owner',
   testlog: 'owner',
   testw: 'owner',
+  broadcast: 'owner',
 };
 
 function isOwnerTopic(topic) {
