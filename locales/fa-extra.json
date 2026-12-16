@@ -1,1 +1,37 @@
-LOADING_FROM_FILE
+{
+  "clan": {
+    "builder": "🔨 بیلدر بیس",
+    "capital": "🏛 پایتخت",
+    "capital_league": "🏛 لیگ پایتخت",
+    "col_item": "مورد",
+    "col_value": "مقدار",
+    "fetch_error": "❌ خطا در دریافت اطلاعات کلن: {{message}}",
+    "freq_always": "همیشه",
+    "freq_lessThanOncePerWeek": "کمتر از هفته‌ای یک‌بار",
+    "freq_moreThanOncePerWeek": "بیش از هفته‌ای یک‌بار",
+    "freq_never": "هرگز",
+    "freq_oncePerWeek": "هفته‌ای یک‌بار",
+    "freq_unknown": "نامشخص",
+    "level": "🏆 سطح",
+    "location": "📍 مکان",
+    "log_private": "خصوصی",
+    "log_public": "عمومی",
+    "losses": "❌ باخت",
+    "members": "👥 اعضا",
+    "min_th": "🏠 حداقل TH",
+    "min_trophies": "🎯 حداقل کاپ",
+    "points": "⭐ امتیاز",
+    "ties": "🤝 مساوی",
+    "title_status": "📊 وضعیت کلن",
+    "title_war": "⚔️ جنگ و لیگ",
+    "type": "🔐 عضویت",
+    "type_closed": "بسته",
+    "type_invite": "دعوتی",
+    "type_open": "باز",
+    "war_frequency": "📅 تناوب وار",
+    "war_league": "🛡️ لیگ وار",
+    "war_log": "📜 وار لاگ",
+    "war_streak": "🔥 وین‌استریک",
+    "wins": "✅ برد"
+  }
+}
