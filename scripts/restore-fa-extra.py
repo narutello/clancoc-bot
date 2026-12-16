@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "locales" / "fa-extra.json"
 
-# Keep this as JSON text (BMP + \u escapes only) so the file stays pure UTF-8.
+# JSON text only — json.loads correctly handles \uXXXX including emoji pairs.
 BROADCAST_JSON = r"""
 {
   "owner_only": "\u26d4 \u0641\u0642\u0637 \u0645\u0627\u0644\u06a9 \u0631\u0628\u0627\u062a \u0645\u06cc\u200c\u062a\u0648\u0627\u0646\u062f \u0627\u0632 \u0627\u06cc\u0646 \u062f\u0633\u062a\u0648\u0631 \u0627\u0633\u062a\u0641\u0627\u062f\u0647 \u06a9\u0646\u062f.",
@@ -27,6 +27,12 @@ BROADCAST_JSON = r"""
 }
 """
 
+BROADCAST_HELP_LINE = (
+    "<code>/broadcast</code> \u2014 "
+    "\u067e\u06cc\u0627\u0645 \u062f\u0633\u062a\u06cc \u0628\u0647 \u06af\u0631\u0648\u0647 \u06a9\u0644\u0646 "
+    "\u06cc\u0627 \u0647\u0645\u0647\u0654 \u06a9\u0627\u0631\u0628\u0631\u0627\u0646 \u0631\u0628\u0627\u062a"
+)
+
 
 def main() -> int:
     raw = subprocess.check_output(
@@ -35,33 +41,27 @@ def main() -> int:
         text=True,
     )
     data = json.loads(raw)
-    # json.loads correctly decodes surrogate pairs in JSON \u escapes
     data["broadcast"] = json.loads(BROADCAST_JSON)
 
     body = data.get("help", {}).get("body_owner", "")
-    if "/broadcast" not in body:
-        needle = "<code>/testw</code> \u2014 \u067e\u06cc\u0634\u200c\u0646\u0645\u0627\u06cc\u0634 \u0648\u06cc\u062c\u062a"
-        insert = (
-            needle
-            + "\n<code>/broadcast</code> \u2014 \u067e\u06cc\u0627\u0645 \u062f\u0633\u062a\u06cc \u0628\u0647 \u06af\u0631\u0648\u0647 \u06a9\u0644\u0646 \u06cc\u0627 \u0647\u0645\u0647\u0654 \u06a9\u0627\u0631\u0628\u0631\u0627\u0646 \u0631\u0628\u0627\u062a"
-        )
-        # Decode the unicode escapes in needle/insert via unicode_escape
-        needle = needle.encode("utf-8").decode("unicode_escape")
-        insert = insert.encode("utf-8").decode("unicode_escape")
-        if needle in body:
-            body = body.replace(needle, insert)
-        else:
-            body = (
-                body.rstrip()
-                + "\n<code>/broadcast</code> \u2014 \u067e\u06cc\u0627\u0645 \u062f\u0633\u062a\u06cc \u0628\u0647 \u06af\u0631\u0648\u0647 \u06a9\u0644\u0646 \u06cc\u0627 \u0647\u0645\u0647\u0654 \u06a9\u0627\u0631\u0628\u0631\u0627\u0646 \u0631\u0628\u0627\u062a\n".encode(
-                    "utf-8"
-                ).decode("unicode_escape")
-            )
-        data.setdefault("help", {})["body_owner"] = body
+    # Always rebuild from main body + clean broadcast line (avoid mojibake).
+    lines = [ln for ln in body.splitlines() if "/broadcast" not in ln]
+    # Insert after /testw line when present, else append before trailing blanks.
+    help_line = json.loads('"' + BROADCAST_HELP_LINE + '"')
+    out_lines = []
+    inserted = False
+    for ln in lines:
+        out_lines.append(ln)
+        if (not inserted) and "/testw" in ln:
+            out_lines.append(help_line)
+            inserted = True
+    if not inserted:
+        out_lines.append(help_line)
+    data.setdefault("help", {})["body_owner"] = "\n".join(out_lines).rstrip() + "\n"
 
-    text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
-    OUT.write_text(text, encoding="utf-8")
+    OUT.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {OUT} with keys: {sorted(data.keys())}")
+    print("body_owner has /broadcast:", "/broadcast" in data["help"]["body_owner"])
     return 0
 
 
