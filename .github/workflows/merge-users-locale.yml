@@ -1,0 +1,100 @@
+name: merge-users-locale
+on:
+  push:
+    branches: [feat/users-command]
+    paths:
+      - '.github/workflows/merge-users-locale.yml'
+  workflow_dispatch:
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/users-command
+      - name: Merge users locale into fa-extra and en-extra
+        run: |
+          python3 << 'PY'
+          import json
+          from pathlib import Path
+
+          USERS = {
+            'fa': {
+              'owner_only': '\u26d4 \u0641\u0642\u0637 \u0645\u0627\u0644\u06a9 \u0631\u0628\u0627\u062a \u0645\u06cc\u200c\u062a\u0648\u0627\u0646\u062f \u0627\u0632 \u0627\u06cc\u0646 \u062f\u0633\u062a\u0648\u0631 \u0627\u0633\u062a\u0641\u0627\u062f\u0647 \u06a9\u0646\u062f.',
+              'usage': '\ud83d\udc65 <b>\u06a9\u0627\u0631\u0628\u0631\u0627\u0646 \u0631\u0628\u0627\u062a</b>\n\n<code>/users</code> \u2014 \u0644\u06cc\u0633\u062a \u062c\u062f\u0648\u0644\u06cc (\u0635\u0641\u062d\u0647\u200c\u0628\u0646\u062f\u06cc)\n<code>/users 2</code> \u2014 \u0635\u0641\u062d\u0647 \u06f2\n<code>/users csv</code> \u2014 \u062e\u0631\u0648\u062c\u06cc CSV\n<code>/users msg TELEGRAM_ID \u0645\u062a\u0646...</code> \u2014 \u067e\u06cc\u0627\u0645 \u0628\u0647 \u06cc\u06a9 \u06a9\u0627\u0631\u0628\u0631 (\u0628\u0627 \u062a\u0623\u06cc\u06cc\u062f)',
+              'header': '\ud83d\udc65 \u06a9\u0627\u0631\u0628\u0631\u0627\u0646 \u0631\u0628\u0627\u062a: <b>{{total}}</b> \u0646\u0641\u0631 \u2014 \u0635\u0641\u062d\u0647 <b>{{page}}</b>/<b>{{pages}}</b>',
+              'hint': '\u067e\u06cc\u0627\u0645 \u0628\u0647 \u06cc\u06a9 \u0646\u0641\u0631: <code>/users msg ID \u0645\u062a\u0646</code>',
+              'empty': '\u0647\u0646\u0648\u0632 \u06a9\u0627\u0631\u0628\u0631\u06cc \u062f\u0631 \u062f\u06cc\u062a\u0627\u0628\u06cc\u0633 \u0646\u06cc\u0633\u062a.',
+              'csv_caption': '\u062e\u0631\u0648\u062c\u06cc CSV \u2014 {{total}} \u06a9\u0627\u0631\u0628\u0631',
+              'dm_preview': '\u2709\ufe0f <b>\u067e\u06cc\u0634\u200c\u0646\u0645\u0627\u06cc\u0634 \u067e\u06cc\u0627\u0645 \u062e\u0635\u0648\u0635\u06cc</b>\n\u06af\u06cc\u0631\u0646\u062f\u0647: <code>{{id}}</code>\n\n{{text}}\n\n\u0627\u0631\u0633\u0627\u0644 \u0634\u0648\u062f\u061f',
+              'confirm_btn': '\u2705 \u0627\u0631\u0633\u0627\u0644',
+              'cancel_btn': '\u274c \u0644\u063a\u0648',
+              'cancelled': '\u0644\u063a\u0648 \u0634\u062f.',
+              'expired': '\u23f1 \u0645\u0646\u0642\u0636\u06cc \u0634\u062f. \u062f\u0648\u0628\u0627\u0631\u0647 /users msg \u0628\u0632\u0646.',
+              'sending': '\u23f3 \u062f\u0631 \u062d\u0627\u0644 \u0627\u0631\u0633\u0627\u0644...',
+              'dm_done': '\u2705 \u067e\u06cc\u0627\u0645 \u0628\u0647 <code>{{id}}</code> \u0627\u0631\u0633\u0627\u0644 \u0634\u062f.',
+              'dm_failed': '\u274c \u0627\u0631\u0633\u0627\u0644 \u0628\u0647 <code>{{id}}</code> \u0646\u0627\u0645\u0648\u0641\u0642 \u0628\u0648\u062f.\n{{message}}',
+              'help_line': '<code>/users</code> \u2014 \u0644\u06cc\u0633\u062a \u06a9\u0627\u0631\u0628\u0631\u0627\u0646 \u0631\u0628\u0627\u062a \u0648 \u067e\u06cc\u0627\u0645 \u0628\u0647 \u06cc\u06a9 \u0646\u0641\u0631',
+            },
+            'en': {
+              'owner_only': 'Only the bot owner can use this command.',
+              'usage': '<b>Bot users</b>\n\n<code>/users</code> \u2014 table list (paginated)\n<code>/users 2</code> \u2014 page 2\n<code>/users csv</code> \u2014 CSV export\n<code>/users msg TELEGRAM_ID text...</code> \u2014 message one user (with confirm)',
+              'header': 'Bot users: <b>{{total}}</b> \u2014 page <b>{{page}}</b>/<b>{{pages}}</b>',
+              'hint': 'Message one user: <code>/users msg ID text</code>',
+              'empty': 'No users in the database yet.',
+              'csv_caption': 'CSV export \u2014 {{total}} users',
+              'dm_preview': '<b>DM preview</b>\nTo: <code>{{id}}</code>\n\n{{text}}\n\nSend it?',
+              'confirm_btn': 'Send',
+              'cancel_btn': 'Cancel',
+              'cancelled': 'Cancelled.',
+              'expired': 'Expired. Run /users msg again.',
+              'sending': 'Sending...',
+              'dm_done': 'Sent to <code>{{id}}</code>.',
+              'dm_failed': 'Failed to send to <code>{{id}}</code>.\n{{message}}',
+              'help_line': '<code>/users</code> \u2014 list bot users and message one user',
+            },
+          }
+
+          for lang, fname in [('fa', 'locales/fa-extra.json'), ('en', 'locales/en-extra.json')]:
+              path = Path(fname)
+              data = json.loads(path.read_text(encoding='utf-8'))
+              section = {k: v for k, v in USERS[lang].items() if k != 'help_line'}
+              # Decode unicode escapes via json
+              section = json.loads(json.dumps(section))
+              data['users'] = json.loads(json.dumps(USERS[lang]))
+              # fix: strip help_line from users section
+              help_line = data['users'].pop('help_line')
+              # ensure proper decoding of surrogate pairs in JSON text
+              data['users'] = json.loads(json.dumps(section).encode('utf-8').decode('unicode_escape') if False else json.dumps(section))
+              # simpler: use json.loads on a json string built with ensure_ascii
+              data['users'] = json.loads(json.dumps(section))
+              body = data.get('help', {}).get('body_owner', '')
+              if '/users' not in body:
+                  lines = body.splitlines()
+                  out = []
+                  inserted = False
+                  hl = help_line.encode('utf-8').decode('unicode_escape') if '\\u' in help_line else help_line
+                  # help_line already has real escapes from yaml - decode via json
+                  hl = json.loads('"' + help_line.replace('"', '\\"') + '"') if False else json.loads(json.dumps(help_line))
+                  for ln in lines:
+                      out.append(ln)
+                      if (not inserted) and '/broadcast' in ln:
+                          out.append(json.loads(json.dumps(help_line)))
+                          inserted = True
+                  if not inserted:
+                      out.append(json.loads(json.dumps(help_line)))
+                  data['help']['body_owner'] = '\n'.join(out)
+              path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+              print('updated', fname, 'users' in data, '/users' in data['help']['body_owner'])
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add locales/fa-extra.json locales/en-extra.json
+          if git diff --staged --quiet; then
+            echo "no locale changes"
+          else
+            git commit -m "feat(i18n): add /users strings to fa-extra and en-extra"
+            git push
+          fi
