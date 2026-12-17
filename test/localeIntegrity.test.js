@@ -11,6 +11,7 @@ const FILES = ['fa-extra.json', 'en-extra.json'];
 /** Top-level sections that must exist in every *-extra.json locale. */
 const REQUIRED_TOP_KEYS = [
   'broadcast',
+  'users',
   'capital',
   'clan',
   'help',
@@ -43,6 +44,9 @@ const REQUIRED_STRING_PATHS = [
   'broadcast.done',
   'broadcast.confirm_btn',
   'broadcast.cancel_btn',
+  'users.owner_only',
+  'users.usage',
+  'users.header',
 ];
 
 /** Reject trivially truncated files (real fa-extra is ~20KB+). */
@@ -109,6 +113,11 @@ for (const name of FILES) {
       data.help.body_owner,
       /\/broadcast/,
       `${name} help.body_owner must mention /broadcast`,
+    );
+    assert.match(
+      data.help.body_owner,
+      /\/users/,
+      `${name} help.body_owner must mention /users`,
     );
   });
 }
