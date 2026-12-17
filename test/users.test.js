@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const {
   parseUsersArgs,
   formatUsersTable,
+  formatUsersRichHtml,
   formatUsersCsv,
   totalPages,
   PAGE_SIZE,
@@ -46,6 +47,27 @@ test('formatUsersTable is stable monospace', () => {
   assert.match(table, /@ali/);
   assert.match(table, /111/);
   assert.match(table, /2/);
+});
+
+test('formatUsersRichHtml builds native Telegram table HTML', () => {
+  const html = formatUsersRichHtml(
+    [
+      {
+        telegram_id: 111,
+        username: 'ali',
+        first_name: 'Ali',
+        last_name: null,
+        links: 2,
+      },
+    ],
+    0,
+    { caption: 'page 1' }
+  );
+  assert.match(html, /<table bordered striped compact>/);
+  assert.match(html, /<th/);
+  assert.match(html, /@ali/);
+  assert.match(html, /111/);
+  assert.match(html, /<caption>page 1<\/caption>/);
 });
 
 test('formatUsersCsv has header and row', () => {
