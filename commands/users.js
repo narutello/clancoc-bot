@@ -1,5 +1,5 @@
 /**
- * /users — owner-only list of bot users (table) + DM one user.
+ * /users — owner-only list of bot users (native Telegram table) + DM one user.
  *
  * /users              → page 1
  * /users 2            → page 2
@@ -14,7 +14,7 @@ const { escapeHtml } = require('../utils/helpers');
 const {
   PAGE_SIZE,
   parseUsersArgs,
-  formatUsersTable,
+  formatUsersRichHtml,
   formatUsersCsv,
   totalPages,
 } = require('../services/usersService');
@@ -129,13 +129,66 @@ function dmConfirmKeyboard(ownerId, targetId, t) {
   };
 }
 
-function renderListText(t, data) {
+function buildListRichHtml(t, data) {
   const { rows, total, page, pages, offset } = data;
-  if (total === 0) return t('users.empty');
-  const table = formatUsersTable(rows, offset);
+  if (total === 0) {
+    return `<p>${escapeHtml(t('users.empty'))}</p>`;
+  }
   const header = t('users.header', { total, page, pages });
   const hint = t('users.hint');
-  return `${header}\n<pre>${escapeHtml(table)}</pre>\n${hint}`;
+  const caption = `${page}/${pages}`;
+  const table = formatUsersRichHtml(rows, offset, { caption });
+  return `<p>${header}</p>\n${table}\n<p>${hint}</p>`;
+}
+
+async function sendUsersList(ctx, t, data, replyMarkup) {
+  const html = buildListRichHtml(t, data);
+  const chatId = ctx.chat?.id ?? ctx.from?.id;
+  try {
+    return await ctx.telegram.callApi('sendRichMessage', {
+      chat_id: chatId,
+      rich_message: { html },
+      reply_markup: replyMarkup,
+    });
+  } catch (err) {
+    console.warn('[users] sendRichMessage failed, falling back:', err.message);
+    const plain =
+      data.total === 0
+        ? t('users.empty')
+        : `${t('users.header', {
+            total: data.total,
+            page: data.page,
+            pages: data.pages,
+          })}\n${t('users.hint')}`;
+    return ctx.reply(plain, {
+      parse_mode: 'HTML',
+      reply_markup: replyMarkup,
+      disable_web_page_preview: true,
+    });
+  }
+}
+
+async function editUsersList(ctx, t, data, replyMarkup) {
+  const html = buildListRichHtml(t, data);
+  const chatId = ctx.chat?.id;
+  const messageId = ctx.callbackQuery?.message?.message_id;
+  if (chatId == null || messageId == null) {
+    return sendUsersList(ctx, t, data, replyMarkup);
+  }
+  try {
+    return await ctx.telegram.callApi('editMessageText', {
+      chat_id: chatId,
+      message_id: messageId,
+      rich_message: { html },
+      reply_markup: replyMarkup,
+    });
+  } catch (err) {
+    console.warn('[users] edit rich failed, resending:', err.message);
+    try {
+      await ctx.deleteMessage().catch(() => {});
+    } catch (_) {}
+    return sendUsersList(ctx, t, data, replyMarkup);
+  }
 }
 
 async function sendCsv(ctx, t) {
@@ -196,11 +249,12 @@ async function usersCommand(ctx) {
   }
 
   const data = await fetchPage(parsed.page);
-  return ctx.reply(renderListText(t, data), {
-    parse_mode: 'HTML',
-    reply_markup: listKeyboard(userId, data.page, data.pages),
-    disable_web_page_preview: true,
-  });
+  return sendUsersList(
+    ctx,
+    t,
+    data,
+    listKeyboard(userId, data.page, data.pages)
+  );
 }
 
 async function usersAction(ctx) {
@@ -242,19 +296,12 @@ async function usersAction(ctx) {
     const page = Number(pageMatch[2]);
     if (uid !== Number(userId)) return;
     const listData = await fetchPage(page);
-    try {
-      await ctx.editMessageText(renderListText(t, listData), {
-        parse_mode: 'HTML',
-        reply_markup: listKeyboard(userId, listData.page, listData.pages),
-        disable_web_page_preview: true,
-      });
-    } catch (_) {
-      await ctx.reply(renderListText(t, listData), {
-        parse_mode: 'HTML',
-        reply_markup: listKeyboard(userId, listData.page, listData.pages),
-        disable_web_page_preview: true,
-      });
-    }
+    await editUsersList(
+      ctx,
+      t,
+      listData,
+      listKeyboard(userId, listData.page, listData.pages)
+    );
     return;
   }
 
@@ -313,4 +360,5 @@ module.exports = usersCommand;
 module.exports.usersAction = usersAction;
 module.exports._pendingDm = pendingDm;
 module.exports._fetchPage = fetchPage;
-module.exports._formatUsersTable = formatUsersTable;
+module.exports._formatUsersRichHtml = formatUsersRichHtml;
+module.exports._buildListRichHtml = buildListRichHtml;
