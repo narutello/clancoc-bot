@@ -48,11 +48,47 @@ function displayName(row) {
   return parts || '—';
 }
 
+function escapeRich(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 /**
- * Build a monospace table for one page.
+ * Native Telegram rich-message HTML table (Bot API sendRichMessage).
  * @param {Array<{telegram_id:number, username?:string, first_name?:string, last_name?:string, links:number}>} rows
  * @param {number} offset 0-based index of first row on this page
+ * @param {{ caption?: string }} [opts]
  */
+function formatUsersRichHtml(rows, offset, opts = {}) {
+  const caption = opts.caption ? `<caption>${escapeRich(opts.caption)}</caption>` : '';
+  const head =
+    '<tr>' +
+    '<th align="left">#</th>' +
+    '<th align="left">ID</th>' +
+    '<th align="left">Name</th>' +
+    '<th align="right">Links</th>' +
+    '</tr>';
+  const body = rows
+    .map((row, i) => {
+      const n = offset + i + 1;
+      const name = displayName(row);
+      return (
+        '<tr>' +
+        `<td align="left">${n}</td>` +
+        `<td align="left"><code>${escapeRich(row.telegram_id)}</code></td>` +
+        `<td align="left">${escapeRich(name)}</td>` +
+        `<td align="right">${Number(row.links ?? 0)}</td>` +
+        '</tr>'
+      );
+    })
+    .join('');
+  return `<table bordered striped compact>${caption}${head}${body}</table>`;
+}
+
+/** Legacy monospace table (tests / fallback only). */
 function formatUsersTable(rows, offset) {
   const lines = [];
   lines.push('#  | ID            | Name             | Links');
@@ -99,6 +135,8 @@ module.exports = {
   PAGE_SIZE,
   parseUsersArgs,
   displayName,
+  escapeRich,
+  formatUsersRichHtml,
   formatUsersTable,
   formatUsersCsv,
   totalPages,
