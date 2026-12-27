@@ -2,6 +2,7 @@
  * /broadcast — owner-only manual message to the clan group or bot users.
  *
  * Flow: parse → preview + confirm → send with light rate limiting → report.
+ * Supports plain text args, or reply to text / photo / video / GIF / etc.
  */
 const config = require('../config');
 const { query } = require('../database');
@@ -14,7 +15,7 @@ const {
   sleep,
 } = require('../services/broadcastService');
 
-/** @type {Map<number, { target: string, text: string, createdAt: number }>} */
+/** @type {Map<number, { target: string, payload: object, createdAt: number }>} */
 const pending = new Map();
 const PENDING_TTL_MS = 10 * 60 * 1000;
 const SEND_GAP_MS = 40;
@@ -28,6 +29,62 @@ function purgeExpired() {
   for (const [id, row] of pending.entries()) {
     if (now - row.createdAt > PENDING_TTL_MS) pending.delete(id);
   }
+}
+
+/**
+ * Detect media + caption/text from a replied Telegram message.
+ * @returns {{ kind: 'text', text: string } | { kind: 'copy', fromChatId: number, messageId: number, mediaType: string, caption: string } | null}
+ */
+function extractFromReply(reply) {
+  if (!reply) return null;
+
+  const caption = String(reply.text || reply.caption || '')
+    .trim()
+    .slice(0, 4000);
+
+  let mediaType = null;
+  if (reply.animation) mediaType = 'animation';
+  else if (reply.photo) mediaType = 'photo';
+  else if (reply.video) mediaType = 'video';
+  else if (reply.video_note) mediaType = 'video_note';
+  else if (reply.sticker) mediaType = 'sticker';
+  else if (reply.voice) mediaType = 'voice';
+  else if (reply.audio) mediaType = 'audio';
+  else if (reply.document) mediaType = 'document';
+
+  if (mediaType) {
+    const chatId = reply.chat?.id;
+    const messageId = reply.message_id;
+    if (chatId == null || messageId == null) return null;
+    return {
+      kind: 'copy',
+      fromChatId: chatId,
+      messageId,
+      mediaType,
+      caption,
+    };
+  }
+
+  if (caption) return { kind: 'text', text: caption };
+  return null;
+}
+
+function payloadPreviewLabel(payload) {
+  if (!payload) return '';
+  if (payload.kind === 'text') return payload.text || '';
+  const labels = {
+    animation: 'GIF',
+    photo: 'Photo',
+    video: 'Video',
+    video_note: 'Video note',
+    sticker: 'Sticker',
+    voice: 'Voice',
+    audio: 'Audio',
+    document: 'Document',
+  };
+  const kind = labels[payload.mediaType] || 'Media';
+  if (payload.caption) return `📎 ${kind}\n${payload.caption}`;
+  return `📎 ${kind}`;
 }
 
 async function listUserIds() {
@@ -56,10 +113,11 @@ function confirmKeyboard(userId, target, t) {
   };
 }
 
-function previewText(t, target, text, count) {
+function previewText(t, target, payload, count) {
   const targetLabel =
     target === 'group' ? t('broadcast.target_group') : t('broadcast.target_users');
-  const preview = text.length > 500 ? `${text.slice(0, 500)}…` : text;
+  const raw = payloadPreviewLabel(payload);
+  const preview = raw.length > 500 ? `${raw.slice(0, 500)}…` : raw;
   return t('broadcast.preview', {
     target: targetLabel,
     count,
@@ -85,70 +143,78 @@ async function broadcastCommand(ctx) {
   purgeExpired();
 
   const raw = (ctx.message?.text || '').replace(/^\/broadcast(@\w+)?\s*/i, '');
-  let parsed = parseBroadcastArgs(raw);
+  let target = null;
+  let payload = null;
 
-  // Reply mode: /broadcast group  (message text from replied message)
-  if (!parsed) {
+  const parsed = parseBroadcastArgs(raw);
+  if (parsed) {
+    target = parsed.target;
+    payload = { kind: 'text', text: parsed.text };
+  } else {
+    // Reply mode: /broadcast group|users  (content from replied message)
     const parts = raw.trim().split(/\s+/).filter(Boolean);
     if (parts.length === 1) {
-      const target = normalizeTarget(parts[0]);
-      const replyText =
-        ctx.message?.reply_to_message?.text ||
-        ctx.message?.reply_to_message?.caption ||
-        '';
-      if (target && String(replyText).trim()) {
-        parsed = { target, text: String(replyText).trim().slice(0, 4000) };
-      }
+      target = normalizeTarget(parts[0]);
+      const extracted = extractFromReply(ctx.message?.reply_to_message);
+      if (target && extracted) payload = extracted;
     }
   }
 
-  if (!parsed) {
+  if (!target || !payload) {
     return ctx.reply(t('broadcast.usage'), { parse_mode: 'HTML' });
   }
 
-  if (parsed.target === 'group' && !config.telegramGroupId) {
+  if (target === 'group' && !config.telegramGroupId) {
     return ctx.reply(t('broadcast.no_group'), { parse_mode: 'HTML' });
   }
 
-  const count = await resolveRecipientCount(parsed.target);
+  const count = await resolveRecipientCount(target);
   if (count === 0) {
     return ctx.reply(
-      parsed.target === 'group' ? t('broadcast.no_group') : t('broadcast.no_users'),
+      target === 'group' ? t('broadcast.no_group') : t('broadcast.no_users'),
       { parse_mode: 'HTML' }
     );
   }
 
   pending.set(Number(userId), {
-    target: parsed.target,
-    text: parsed.text,
+    target,
+    payload,
     createdAt: Date.now(),
   });
 
-  return ctx.reply(previewText(t, parsed.target, parsed.text, count), {
+  return ctx.reply(previewText(t, target, payload, count), {
     parse_mode: 'HTML',
-    reply_markup: confirmKeyboard(userId, parsed.target, t),
+    reply_markup: confirmKeyboard(userId, target, t),
     disable_web_page_preview: true,
   });
 }
 
-async function sendOne(telegram, chatId, text) {
+async function sendOne(telegram, chatId, payload) {
   await withTelegramRetry(
-    () =>
-      telegram.sendMessage(chatId, text, {
+    async () => {
+      if (payload.kind === 'copy') {
+        return telegram.copyMessage(
+          chatId,
+          payload.fromChatId,
+          payload.messageId
+        );
+      }
+      return telegram.sendMessage(chatId, payload.text, {
         disable_web_page_preview: true,
-      }),
+      });
+    },
     { maxRetries: config.telegramMaxRetries }
   );
 }
 
-async function runBroadcast(ctx, target, text) {
+async function runBroadcast(ctx, target, payload) {
   let ok = 0;
   let blocked = 0;
   let failed = 0;
 
   if (target === 'group') {
     try {
-      await sendOne(ctx.telegram, config.telegramGroupId, text);
+      await sendOne(ctx.telegram, config.telegramGroupId, payload);
       ok = 1;
     } catch (err) {
       failed = 1;
@@ -160,7 +226,7 @@ async function runBroadcast(ctx, target, text) {
   const ids = await listUserIds();
   for (const id of ids) {
     try {
-      await sendOne(ctx.telegram, id, text);
+      await sendOne(ctx.telegram, id, payload);
       ok += 1;
     } catch (err) {
       const msg = String(err.message || '');
@@ -228,13 +294,15 @@ async function broadcastAction(ctx) {
     await ctx.reply(t('broadcast.sending'));
   }
 
-  const result = await runBroadcast(ctx, target, row.text);
+  const result = await runBroadcast(ctx, target, row.payload);
 
   await tgLog
     .info(
       'Broadcast finished',
       {
         target,
+        kind: row.payload?.kind || 'text',
+        mediaType: row.payload?.mediaType || null,
         ok: result.ok,
         blocked: result.blocked,
         failed: result.failed,
@@ -258,3 +326,5 @@ module.exports.broadcastAction = broadcastAction;
 module.exports._pending = pending;
 module.exports._listUserIds = listUserIds;
 module.exports._runBroadcast = runBroadcast;
+module.exports._extractFromReply = extractFromReply;
+module.exports._payloadPreviewLabel = payloadPreviewLabel;
