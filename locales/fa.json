@@ -1,1 +1,1 @@
-{"common":{"back":"◀️ بازگشت","error":"❌ خطا: {{message}}","generic_error":"⚠️ خطایی رخ داد. لطفاً بعداً دوباره تلاش کنید.","player_fallback":"بازیکن","rank":"#","clan":"کلن","stars":"ستاره","destruction":"تخریب","opponent":"حریف","player":"بازیکن","th":"TH","attack":"حمله","defense":"دفاع","our_clan":"کلن ما"},"notify":{"attack_enemy_th":"🏰 هدف: {{name}} (#{{pos}} | {{th}})"}}
+{"RESTORE":true}
